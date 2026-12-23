@@ -7,8 +7,9 @@ import unittest
 from ctypes import c_bool, pointer
 from unittest import mock
 
-import NVDAHelper
 import speech
+
+import NVDAHelper
 
 
 class TestTryStartRemoteLoader(unittest.TestCase):
