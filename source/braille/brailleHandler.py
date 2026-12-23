@@ -873,6 +873,11 @@ class BrailleHandler(baseObject.AutoPropertyObject):
 			for region in self._regionsPendingUpdate:
 				from treeInterceptorHandler import TreeInterceptor
 
+				if region not in self.mainBuffer.regions:
+					# The buffer was filled with other regions, such as for a new focus,
+					# after this update was requested.
+					log.debug("Skipping region update for region no longer in the buffer")
+					continue
 				if isinstance(region.obj, TreeInterceptor) and not region.obj.isAlive:
 					log.debug("Skipping region update for died tree interceptor")
 					continue

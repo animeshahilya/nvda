@@ -57,6 +57,7 @@ Previously, NVDA could stay silent and keep reporting the old window until focus
 
 #### Braille
 
+* Fixed an error which could occur when the focus moved just after the cursor, such as when typing with an input method editor. (#21349)
 * HID braille displays connected via USB are now detected more reliably when they are plugged in. (#21294, @bramd)
 
 #### Web browsers
