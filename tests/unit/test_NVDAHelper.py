@@ -4,7 +4,10 @@
 # For full terms and any additional permissions, see the NVDA license file: https://github.com/nvaccess/nvda/blob/master/copying.txt
 
 import unittest
+from ctypes import c_bool, pointer
 from unittest import mock
+
+import speech
 
 import NVDAHelper
 
@@ -98,3 +101,12 @@ class TestRemoteLoaderHandles(unittest.TestCase):
 			[mock.call(10), mock.call(12), mock.call(13), mock.call(15), mock.call(17)],
 			closeHandle.call_args_list,
 		)
+
+
+class TestIsSpeaking(unittest.TestCase):
+	def test_beforeSpeechIsInitialized(self):
+		speaking = c_bool(True)
+		with mock.patch.object(speech.speech, "_speechState", None):
+			result = NVDAHelper.nvdaController_isSpeaking(pointer(speaking))
+		self.assertEqual(0, result)
+		self.assertFalse(speaking.value)
