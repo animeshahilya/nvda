@@ -4,6 +4,8 @@
 # Copyright (C) 2007-2025 NV Access Limited, Babbage B.V., Joseph Lee
 
 import threading  # noqa: I001
+import inspect
+from annotationlib import Format
 import typing
 from comtypes import COMError
 
@@ -127,6 +129,14 @@ class _EventExecuter(garbageHandler.TrackedObject):
 		try:
 			return func(*args, **self.kwargs)
 		except TypeError:
+			try:
+				inspect.signature(func, annotation_format=Format.STRING).bind(*args, **self.kwargs)
+			except TypeError:
+				pass
+			else:
+				# The function accepts these arguments, so the error occurred while it was running.
+				# Calling it again would handle the event twice.
+				raise
 			log.warning(
 				"Could not execute function {func} defined in {module} module; kwargs: {kwargs}".format(
 					func=func.__name__,
