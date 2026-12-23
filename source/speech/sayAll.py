@@ -348,7 +348,7 @@ class _TextReader(_Reader):
 
 		if (
 			# The object died, so we should too.
-			not self.reader.obj
+			not self._isObjAvailable(self.reader.obj)
 			# SayAll is available on the lock screen via getSafeScripts, as such
 			# ensure the say all reader does not contain secure information
 			# before continuing
@@ -414,7 +414,20 @@ class _TextReader(_Reader):
 				# The first buffered line has now started speaking.
 				self.numBufferedLines -= 1
 
+	@staticmethod
+	def _isObjAvailable(obj) -> bool:
+		"""Whether text can still be read from an object.
+		A browse mode document stops being ready when the page is closed or replaced.
+		"""
+		from treeInterceptorHandler import TreeInterceptor
+
+		return bool(obj) and not (isinstance(obj, TreeInterceptor) and not obj.isReady)
+
 	def lineReached(self, obj, bookmark, state):
+		if not self._isObjAvailable(obj):
+			log.debug("Document no longer available")
+			self.stop()
+			return
 		# We've just started speaking this line, so move the cursor there.
 		state.updateObj()
 		updater = obj.makeTextInfo(bookmark)
