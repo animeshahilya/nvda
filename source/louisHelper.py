@@ -14,6 +14,7 @@ from ctypes import (
 	c_void_p,
 )
 from enum import IntFlag
+from functools import lru_cache
 from collections.abc import Generator
 
 import brailleTables
@@ -169,6 +170,7 @@ def _isDebug():
 
 
 def initialize():
+	getTableLanguage.cache_clear()
 	# Register the liblouis logging callback.
 	louis.registerLogCallback(louis_log)
 	# Set the log level to debug.
@@ -249,8 +251,11 @@ def backTranslate(
 	)[0]
 
 
+@lru_cache
 def getTableLanguage(table: str) -> str | None:
-	"""Get the language of a braille table, if specified in the table file."""
+	"""Get the language of a braille table, if specified in the table file.
+	This is cached because liblouis reads the table file every time, and this is needed for every braille region.
+	"""
 	lang = louis.getTableInfo(table, "language")
 	return languageHandler.normalizeLanguage(lang) if lang else None
 
