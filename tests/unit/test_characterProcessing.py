@@ -185,6 +185,24 @@ class TestUsingCLDR(unittest.TestCase):
 			)
 
 
+class TestSimpleSymbolPattern(unittest.TestCase):
+	"""Tests that simple symbols are matched correctly when grouped by their first character."""
+
+	def test_everySymbolMatchesItself(self):
+		"""A symbol must never be matched as a shorter symbol which starts with the same character."""
+		processor = SpeechSymbolProcessor("en")
+		complexIdentifiers = {symbol.identifier for symbol in processor._computedComplexSymbolsList}
+		for identifier in processor.computedSymbols:
+			if identifier in complexIdentifiers or identifier.isspace():
+				continue
+			with self.subTest(identifier=identifier):
+				match = processor._regexp.search(f"a{identifier}a")
+				self.assertEqual(match.group(), identifier)
+
+	def test_textWithoutSymbols(self):
+		self.assertEqual(process("en", "hello", SymbolLevel.ALL), "hello")
+
+
 class TestRepeatedSymbols(unittest.TestCase):
 	"""Tests for the symbolRepeatAnnounceThreshold setting."""
 

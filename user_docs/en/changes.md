@@ -20,6 +20,7 @@ Currently this setting is only supported in Microsoft Word. (#20922, @burrm)
 
 ### Changes
 
+* NVDA now takes less time to prepare text for speech, which can make it respond faster, particularly with long lines of text.
 * NVDA now speaks the hammer and sickle symbol (☭). (#11015, @BelGuan)
 * Help menu documents, including the User Guide, Commands Quick Reference and What's New, now follow the system's dark color scheme. (#14555)
 * While installing or updating NVDA, the progress dialog now reports the actual progress, the current step and the estimated remaining time, following the progress bar output settings. (#2313, @LeonarddeR)

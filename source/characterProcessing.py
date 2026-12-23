@@ -534,7 +534,7 @@ class SpeechSymbolProcessor:
 				symbol.displayName = symbol.identifier
 
 		# Make characters into a regexp character set.
-		characters = "[%s]" % re.escape("".join(characters))  # noqa: UP031
+		characterSet = f"[{re.escape(''.join(characters))}]"
 		# The simple symbols must be ordered longest first so that the longer symbols will match.
 		multiChars.sort(key=lambda identifier: len(identifier), reverse=True)
 
@@ -543,27 +543,31 @@ class SpeechSymbolProcessor:
 		# Complex symbols.
 		# Each complex symbol has its own named group so we know which symbol matched.
 		patterns.extend(f"(?P<c{index}>{symbol.pattern})" for index, symbol in enumerate(complexSymbolsList))
-		patterns.extend(
-			[
-				# Strip repeated spaces from the end of the line to stop them from being picked up by repeated.
-				r"(?P<rstripSpace>  +$)",
-				# Match any run of two or more identical symbols.
-				# Whether the run is announced as a count is decided in _regexpRepl,
-				# using the live symbolRepeatAnnounceThreshold setting.
-				# This keeps the compiled regexp independent of the setting,
-				# so changing it takes effect without clearing the cache.
-				rf"(?P<repeated>(?P<repTmp>{characters})(?P=repTmp)+)",
-			],
-		)
+		# Strip repeated spaces from the end of the line to stop them from being picked up by repeated.
+		patterns.append(r"(?P<rstripSpace>  +$)")
+		# Match any run of two or more identical symbols.
+		# Whether the run is announced as a count is decided in _regexpRepl,
+		# using the live symbolRepeatAnnounceThreshold setting.
+		# This keeps the compiled regexp independent of the setting,
+		# so changing it takes effect without clearing the cache.
+		repeatedPattern = rf"(?P<repeated>(?P<repTmp>{characterSet})(?P=repTmp)+)"
 		# Simple symbols.
 		# These are all handled in one named group.
 		# Because the symbols are just text, we know which symbol matched just by looking at the matched text.
-		patterns.append(
-			r"(?P<simple>{multiChars}|{singleChars})".format(
-				multiChars="|".join(re.escape(identifier) for identifier in multiChars),
-				singleChars=characters,
-			),
-		)
+		# There are thousands of multi-character symbols, mostly emoji.
+		# Trying each of them at every position in the text is slow, so group them by first character.
+		# Symbols with the same first character stay ordered longest first.
+		multiCharsByFirst: dict[str, list[str]] = {}
+		for identifier in multiChars:
+			multiCharsByFirst.setdefault(identifier[0], []).append(re.escape(identifier[1:]))
+		simplePatterns = [
+			f"{re.escape(first)}(?:{'|'.join(rest)})" for first, rest in multiCharsByFirst.items()
+		]
+		simplePatterns.append(characterSet)
+		simplePattern = f"(?P<simple>{'|'.join(simplePatterns)})"
+		# Most characters in normal text can't start any symbol, so rule them out with a single check.
+		firstCharacterSet = f"[{re.escape(''.join({*characters, *multiCharsByFirst}))}]"
+		patterns.append(f"(?={firstCharacterSet})(?:{repeatedPattern}|{simplePattern})")
 		pattern = "|".join(patterns)
 		try:
 			self._regexp = re.compile(pattern, re.UNICODE)
