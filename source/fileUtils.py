@@ -34,13 +34,21 @@ def FaultTolerantFile(name):
 	if not isinstance(name, str):
 		raise TypeError("name must be an unicode string")
 	dirpath, filename = os.path.split(name)
-	with NamedTemporaryFile(dir=dirpath, prefix=filename, suffix=".tmp", delete=False) as f:
-		log.debug(f.name)
-		yield f
-		f.flush()
-		os.fsync(f)
-		f.close()
+	f = NamedTemporaryFile(dir=dirpath, prefix=filename, suffix=".tmp", delete=False)  # noqa: SIM115
+	try:
+		with f:
+			log.debug(f.name)
+			yield f
+			f.flush()
+			os.fsync(f)
 		winKernel.moveFileEx(f.name, name, winKernel.MOVEFILE_REPLACE_EXISTING)
+	except BaseException:
+		# Don't leave the temporary file behind.
+		try:
+			os.remove(f.name)
+		except OSError:
+			log.debugWarning(f"Could not remove {f.name}", exc_info=True)
+		raise
 
 
 def _suspendWow64RedirectionForFileInfoRetrieval(func):

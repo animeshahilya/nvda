@@ -35,6 +35,7 @@ The dialog is still shown when using the Find dialog (`NVDA+control+f`). (#7422,
 * Pressing `shift` to pause speech now also works in the short gap between two pieces of speech, and no longer sometimes causes an error. (#19066)
 * NVDA no longer sometimes crashes or freezes after switching away from a 32-bit synthesizer. (#20933)
 * When an error occurs while handling an event, NVDA no longer handles the same event a second time.
+* NVDA no longer leaves temporary files in its configuration folder when saving settings fails.
 * NVDA no longer announces "out of link" when navigating by line in some documents or edit fields, such as in Microsoft Word, Microsoft PowerPoint, and LibreOffice. (#21182, @daarshnicsanjeev)
 * NVDA and add-on windows now restore correctly after pressing `windows+d` followed by `alt+tab`. (#21230, @cary-rowen)
 * When upgrading NVDA, old library directories whose contents were locked are now also queued for deletion on reboot, keeping the `lib` folder clean after restart. (#19778, @kefaslungu)
