@@ -5,10 +5,14 @@
 
 """Unit tests for the extensionPoints module."""
 
-import unittest  # noqa: I001
-import extensionPoints
+import gc
+import unittest
+import weakref
 from functools import partial
 from typing import TYPE_CHECKING
+
+import extensionPoints
+from extensionPoints import util
 
 if TYPE_CHECKING:
 
@@ -55,6 +59,30 @@ class TestBoundMethodWeakref(unittest.TestCase):
 		del self.instance
 		method = self.weak()
 		self.assertIsNone(method)
+
+
+class TestSignatureCache(unittest.TestCase):
+	def test_functionAndBoundMethodDiffer(self):
+		"""The same function called directly and as a method must not share a signature."""
+
+		class A:
+			def method(this, a=None):
+				return this, a
+
+		inst = A()
+		for _ in range(2):
+			self.assertEqual(util.callWithSupportedKwargs(inst.method, a=1, b=2), (inst, 1))
+			self.assertEqual(util.callWithSupportedKwargs(A.method, this=3, a=1, b=2), (3, 1))
+
+	def test_functionNotKeptAlive(self):
+		def handler():
+			pass
+
+		util.callWithSupportedKwargs(handler, a=1)
+		ref = weakref.ref(handler)
+		del handler
+		gc.collect()
+		self.assertIsNone(ref())
 
 
 class TestCallWithSupportedKwargs(unittest.TestCase):
