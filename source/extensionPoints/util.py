@@ -179,6 +179,26 @@ class HandlerRegistrar(Generic[HandlerT]):  # noqa: UP046
 			yield handler
 
 
+_signatureCache: weakref.WeakKeyDictionary[Callable, dict[bool, inspect.Signature]] = (
+	weakref.WeakKeyDictionary()
+)
+"""Signatures of functions, by whether the function is bound to an instance or class."""
+
+
+def _getSignature(func: Callable) -> inspect.Signature:
+	"""Get the signature of a callable.
+	Handlers are called very often and inspecting them is slow, so signatures of functions and methods are cached.
+	"""
+	isMethod = inspect.ismethod(func)
+	function = func.__func__ if isMethod else func
+	if not inspect.isfunction(function):
+		return inspect.signature(func, annotation_format=Format.STRING)
+	signatures = _signatureCache.setdefault(function, {})
+	if isMethod not in signatures:
+		signatures[isMethod] = inspect.signature(func, annotation_format=Format.STRING)
+	return signatures[isMethod]
+
+
 def callWithSupportedKwargs(func, *args, **kwargs):
 	"""Call a function with only the keyword arguments it supports.
 	For example, if myFunc is defined as:
@@ -210,7 +230,7 @@ def callWithSupportedKwargs(func, *args, **kwargs):
 			- the number of positional arguments given can not be received by C{func}.
 			- parameters required (parameters declared with no default value) by C{func} are not supplied.
 	"""
-	sig = inspect.signature(func, annotation_format=Format.STRING)
+	sig = _getSignature(func)
 
 	if inspect.isfunction(func) and sig.parameters and list(sig.parameters)[0] == "self":  # noqa: RUF015
 		raise TypeError("Unbound instance methods are not handled.")
