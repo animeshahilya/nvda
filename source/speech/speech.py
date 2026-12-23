@@ -3221,6 +3221,9 @@ def isSpeaking() -> bool:
 	and speech is neither paused nor disabled.
 	"""
 	state = getState()
+	if state is None:
+		# Clients of the controller client library can ask before speech has been initialized.
+		return False
 	if state.speechMode in (SpeechMode.off, SpeechMode.beeps):
 		return False
 	if state.isPaused:
