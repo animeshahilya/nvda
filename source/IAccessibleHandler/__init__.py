@@ -984,6 +984,8 @@ def processMenuStartWinEvent(eventID, window, objectID, childID, validFocus):
 		if isinstance(lastFocus, NVDAObjects.IAccessible.IAccessible) and lastFocus.IAccessibleRole in (
 			oleacc.ROLE_SYSTEM_MENUPOPUP,
 			oleacc.ROLE_SYSTEM_MENUITEM,
+			IA2.IA2_ROLE_CHECK_MENU_ITEM,
+			IA2.IA2_ROLE_RADIO_MENU_ITEM,
 		):
 			# Focus has already been set to a menu or menu item, so we don't need to handle the menuStart.
 			return

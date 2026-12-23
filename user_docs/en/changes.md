@@ -63,6 +63,7 @@ Previously, NVDA could stay silent and keep reporting the old window until focus
 
 #### Web browsers
 
+* When a menu on a web page opens with focus on a checkable item, NVDA no longer moves its focus back to the menu, and reports when the item is checked. (#21353)
 * In Chromium-based web browsers, opening the context menu from browse mode with the applications key or `shift+f10` no longer bounces focus back to browse mode. (#18670, @nibarAhmed)
 * In web browsers such as Google Chrome and Microsoft Edge, switching between ARIA tabs with arrow keys no longer causes the newly selected tab to be announced twice. (#21166, @daarshnicsanjeev)
 
