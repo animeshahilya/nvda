@@ -5,6 +5,7 @@ This file may be used under the terms of the GNU General Public License, version
 For full terms and any additional permissions, see the NVDA license file: https://github.com/nvaccess/nvda/blob/master/copying.txt
 */
 
+#include <mutex>
 #include <thread>
 #include <vector>
 #include <windows.h>
@@ -199,6 +200,9 @@ class WasapiPlayer {
 	// in stop() if the feeder thread is currently writing to the buffer.
 	void completeStop();
 
+	// Stop the stream without changing whether we are paused.
+	HRESULT stopStream();
+
 	// Convert frames into ms.
 	UINT64 framesToMs(UINT32 frames) {
 		return frames * 1000 / format.nSamplesPerSec;
@@ -231,6 +235,13 @@ class WasapiPlayer {
 	WAVEFORMATEX format;
 	ChunkCompletedCallback callback;
 	PlayState playState = PlayState::stopped;
+	// Whether pause() was called and neither resume() nor stop() has been called
+	// since. Audio can be fed while paused, but it isn't played until resume().
+	bool isPaused = false;
+	// Held while starting or stopping the stream and updating playState or
+	// isPaused accordingly, since pause(), resume() and stop() are called while
+	// another thread is feeding. This must not be held while calling callbacks.
+	std::mutex startStopMutex;
 	// Maps feed ids to the end of their audio in ms since the start of the
 	// stream. This is used to call the callback.
 	std::vector<std::pair<unsigned int, UINT64>> feedEnds;
@@ -446,14 +457,18 @@ HRESULT WasapiPlayer::feed(unsigned char* data, unsigned int size,
 			return hr;
 		}
 		if (playState == PlayState::stopped) {
-			hr = client->Start();
-			if (FAILED(hr)) {
-				return hr;
-			}
+			std::lock_guard lock(startStopMutex);
 			if (playState == PlayState::stopping) {
-				// stop() was called while we were calling client->Start().
+				// stop() was called just before we acquired the lock.
 				completeStop();
 				return S_OK;
+			}
+			// If we're paused, resume() will start the stream.
+			if (!isPaused) {
+				hr = client->Start();
+				if (FAILED(hr)) {
+					return hr;
+				}
 			}
 			playState = PlayState::playing;
 		}
@@ -580,6 +595,15 @@ bool WasapiPlayer::didPreferredDeviceBecomeAvailable() {
 }
 
 HRESULT WasapiPlayer::stop() {
+	{
+		std::lock_guard lock(startStopMutex);
+		isPaused = false;
+	}
+	return stopStream();
+}
+
+HRESULT WasapiPlayer::stopStream() {
+	std::lock_guard lock(startStopMutex);
 	HRESULT hr = client->Stop();
 	// It's important that we set playState *after*
 	// calling client->Stop() because otherwise, the feeder thread might see the
@@ -639,7 +663,9 @@ HRESULT WasapiPlayer::idle() {
 	if (FAILED(hr)) {
 		return hr;
 	}
-	hr = stop();
+	// Don't call stop() here. If we were paused just as the audio finished, the
+	// next audio fed must wait for resume().
+	hr = stopStream();
 	if (FAILED(hr)) {
 		return hr;
 	}
@@ -648,22 +674,39 @@ HRESULT WasapiPlayer::idle() {
 }
 
 HRESULT WasapiPlayer::pause() {
-	if (playState != PlayState::playing) {
-		return S_OK;
+	std::lock_guard lock(startStopMutex);
+	if (playState == PlayState::playing) {
+		HRESULT hr = client->Stop();
+		// As in stopStream(), an invalidated device has already stopped.
+		if (
+			hr != AUDCLNT_E_DEVICE_INVALIDATED
+			&& hr != AUDCLNT_E_NOT_INITIALIZED
+			&& FAILED(hr)
+		) {
+			return hr;
+		}
 	}
-	HRESULT hr = client->Stop();
-	if (FAILED(hr)) {
-		return hr;
-	}
+	isPaused = true;
 	return S_OK;
 }
 
 HRESULT WasapiPlayer::resume() {
+	std::lock_guard lock(startStopMutex);
+	if (!isPaused) {
+		return S_OK;
+	}
+	isPaused = false;
 	if (playState != PlayState::playing) {
 		return S_OK;
 	}
 	HRESULT hr = client->Start();
-	if (FAILED(hr)) {
+	// If the device has been invalidated, feed() will attempt to reopen it the
+	// next time it is called.
+	if (
+		hr != AUDCLNT_E_DEVICE_INVALIDATED
+		&& hr != AUDCLNT_E_NOT_INITIALIZED
+		&& FAILED(hr)
+	) {
 		return hr;
 	}
 	return S_OK;
