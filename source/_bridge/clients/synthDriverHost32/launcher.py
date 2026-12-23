@@ -7,10 +7,9 @@ import os  # noqa: I001
 import subprocess
 from typing import Any
 import rpyc
-from rpyc.core.stream import PipeStream
 import NVDAState
 from logHandler import log
-from _bridge.base import Connection, Service
+from _bridge.base import Connection, FilePipeStream, Service
 from _bridge.components.services.synthDriver import SynthDriverService
 from winBindings.jobapi2 import JOB_OBJECT_LIMIT
 import jobObject
@@ -109,7 +108,7 @@ def createSynthDriver(name: str, synthDriversPath: str) -> tuple[Connection, Syn
 	job.assignProcess(hostProc._handle)
 	hostProc._job = job  # Prevent job from being GC'd while process is running
 	log.debug("Creating PipeStream over host process std pipes")
-	stream = PipeStream(hostProc.stdout, hostProc.stdin)
+	stream = FilePipeStream(hostProc.stdout, hostProc.stdin)
 	log.debug("Connecting to synthDriverHost32 process RPYC service over PipeStream")
 	service = NVDAService(hostProc)
 	conn = Connection(stream, service, name="synthDriverHost32")

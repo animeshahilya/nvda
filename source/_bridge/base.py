@@ -17,7 +17,7 @@ import io
 from collections.abc import Callable
 import threading
 import rpyc
-from rpyc.core.stream import PipeStream, Stream
+from rpyc.core.stream import ClosedFile, PipeStream, Stream
 from logHandler import log
 from utils.raii import makeAutoFree
 from winBindings.kernel32 import (
@@ -29,6 +29,25 @@ import win32con
 
 
 """Base classes for NVDA Bridge components."""
+
+
+class FilePipeStream(PipeStream):
+	"""A pipe stream over two file objects, which remain the only owners of their handles.
+
+	``PipeStream.close`` closes the handles directly.
+	The file objects would then close the same handle values again when destroyed.
+	By then, Windows may have given those values to unrelated objects. (#20933)
+	"""
+
+	def close(self) -> None:
+		if self.closed:
+			return
+		self.incoming = self.outgoing = ClosedFile
+		for file in self._keepalive:
+			try:
+				file.close()
+			except OSError:
+				log.debugWarning("Error closing pipe", exc_info=True)
 
 
 @rpyc.service
@@ -123,7 +142,7 @@ class Service(rpyc.Service):
 		w_file, r_handle = self._createPipe(push=True, duplicateIntoProcess=True)
 		r_file, w_handle = self._createPipe(push=False, duplicateIntoProcess=True)
 		log.debug("Creating PipeStream over new pipes")
-		stream = PipeStream(r_file, w_file)
+		stream = FilePipeStream(r_file, w_file)
 		log.debug("Connecting new RPYC service over PipeStream")
 		conn = Connection(stream, localService, name=name)
 		self._dependentConnections.append(conn)
