@@ -20,6 +20,7 @@ import queueHandler
 from utils.security import objectBelowLockScreenAndWindowsIsLocked
 
 from .commands import CallbackCommand, EndUtteranceCommand
+from .extensions import post_speechPaused
 from .speechWithoutPauses import SpeechWithoutPauses
 
 from .types import (
@@ -77,11 +78,45 @@ class _SayAllHandler:
 		self._speakObject = speakObject
 		self._getTextInfoSpeech = getTextInfoSpeech
 		self._makeSpeakTextInfoState = SpeakTextInfoState
+		#: What to call when paused speech is resumed.
+		#: While speech is paused, this is also what keeps the active say all manager alive.
+		self._onResume: Callable[[], None] | None = None
+		post_speechPaused.register(self._handleSpeechPaused)
+
+	def _deferWhilePaused(self, func: Callable[[], None]) -> bool:
+		"""Postpone the next step of say all if speech is paused.
+		Speaking while speech is paused cancels the paused speech, which would stop say all.
+		:param func: The function to call when speech is resumed.
+		:return: ``True`` if speech is paused and the caller should return, ``False`` if it can speak now.
+		"""
+		from .speech import getState
+
+		if not getState().isPaused:
+			return False
+		self._onResume = func
+		return True
+
+	def _handleSpeechPaused(self, switch: bool) -> None:
+		if switch or not self._onResume:
+			return
+		func, self._onResume = self._onResume, None
+		# Speech is only marked as resumed after this notification, so don't continue immediately.
+		queueHandler.queueFunction(queueHandler.eventQueue, func)
+
+	def _cancelPausedSpeech(self) -> None:
+		"""Discard paused speech before starting a new say all.
+		Otherwise, speaking the first line would do this, and stop the say all which has just started.
+		"""
+		from .speech import cancelSpeech, getState
+
+		if getState().isPaused:
+			cancelSpeech()
 
 	def stop(self):
 		"""
 		Stops any active objects reader and resets the SayAllHandler's SpeechWithoutPauses instance
 		"""
+		self._onResume = None
 		active = self._getActiveSayAll()
 		if active:
 			active.stop()
@@ -103,6 +138,7 @@ class _SayAllHandler:
 		if startedFromScript is not None:
 			self.startedFromScript = startedFromScript
 		reader = _ObjectsReader(self, obj)
+		self._cancelPausedSpeech()
 		self._getActiveSayAll = weakref.ref(reader)
 		reader.start()
 
@@ -137,6 +173,7 @@ class _SayAllHandler:
 		except NotImplementedError:
 			log.debugWarning("Unable to make reader", exc_info=True)
 			return
+		self._cancelPausedSpeech()
 		self._getActiveSayAll = weakref.ref(reader)
 		reader.start()
 
@@ -187,6 +224,8 @@ class _ObjectsReader(_Reader):
 	def next(self):
 		if not self.walker:
 			# We were stopped.
+			return
+		if self.handler._deferWhilePaused(self.next):
 			return
 		if self.prevObj:  # noqa: SIM102
 			# We just started speaking this object, so move the navigator to it.
@@ -304,6 +343,9 @@ class _TextReader(_Reader):
 			# We were stopped.
 			return
 
+		if self.handler._deferWhilePaused(self.nextLine):
+			return
+
 		if (
 			# The object died, so we should too.
 			not self.reader.obj
@@ -349,6 +391,9 @@ class _TextReader(_Reader):
 		seq.insert(0, cb)
 		# Speak the speech sequence.
 		spoke = self.handler.speechWithoutPausesInstance.speakWithoutPauses(seq)
+		if not self.reader:
+			log.debug("Stopped while speaking this line")
+			return
 		# Update the textInfo state ready for when speaking the next line.
 		self.speakTextInfoState = state.copy()
 
